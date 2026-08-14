@@ -1,5 +1,5 @@
-# 🔥 Wildfire Observer
 
+# 🔥 Wildfire Observer 🇪🇸 <img src="https://flagicons.lipis.dev/flags/4x3/es.svg" width="30" alt="España">
 
 Plataforma avançada de inteligencia geoespacial, **automatización analítica impulsada por IA** y apoyo humanitario para la mitigación y respuesta táctica ante incendios forestales.
 
