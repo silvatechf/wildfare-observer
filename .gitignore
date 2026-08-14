@@ -1,0 +1,18 @@
+# Ambientes virtuales y dependencias
+venv/
+.env_runtime/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Configuraciones de entorno y credenciales
+.env
+
+# Bases de datos locales de persistencia
+data/wildfire_graph.db
+
+# Directorios de IDEs y sistemas operativos
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

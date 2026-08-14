@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wildfire Observer — Panel de Orientación y Alerta Ciudadana</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-border: #262b36;
+    --text: #e8e6e3;
+    --text-dim: #8b909c;
+    --fire: #ff6b35;
+    --fire-dim: #c44f22;
+    --ember: #ffb347;
+    --safe: #4ade80;
+    --danger: #f43f5e;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14px;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px;
+    background: linear-gradient(90deg, #1a1108, #171a21);
+    border-bottom: 1px solid var(--panel-border);
+  }
+  header h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  header h1 .flame { color: var(--fire); font-size: 22px; }
+  header .subtitle { font-size: 13px; color: var(--text-dim); margin-top: 3px; }
+  header .badge {
+    font-size: 12px;
+    padding: 5px 11px;
+    border-radius: 20px;
+    background: rgba(74, 222, 128, 0.12);
+    color: var(--safe);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    font-weight: 600;
+  }
+  header .badge.off {
+    background: rgba(244, 63, 94, 0.12);
+    color: var(--danger);
+    border-color: rgba(244, 63, 94, 0.3);
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 420px minmax(0, 1fr);
+    height: calc(100vh - 61px);
+  }
+  aside {
+    background: rgba(23, 26, 33, 0.85) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    overflow-y: auto;
+    padding: 22px 20px;
+  }
+  #map { height: 100%; width: 100%; background: #0a0c10; }
+  section.block {
+    margin-bottom: 24px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  section.block:last-child { border-bottom: none; }
+  h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    margin: 0 0 14px 0;
+    font-weight: 600;
+  }
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin: 12px 0 6px;
+  }
+  
+  input {
+    width: 100%;
+    padding: 11px 12px;
+    background: rgba(15, 17, 21, 0.7);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+  }
+
+  select {
+    width: 100%;
+    padding: 11px 12px;
+    background: #0f1115;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  select option {
+    background-color: #171a21;
+    color: var(--text);
+    padding: 10px;
+    font-size: 14px;
+  }
+
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--fire);
+    box-shadow: 0 0 0 2px rgba(255, 107, 53, 0.15);
+  }
+
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  button {
+    width: 100%;
+    margin-top: 14px;
+    padding: 11px 12px;
+    background: var(--fire);
+    color: #10090a;
+    border: none;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: var(--ember); }
+  button:disabled { background: #3a3d44; color: var(--text-dim); cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+  }
+  button.secondary:hover { border-color: var(--fire); color: var(--fire); background: transparent; }
+  .zone-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    background: #0f1115;
+    border: 1px solid var(--panel-border);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+  }
+  .zone-item:hover { border-color: var(--fire-dim); }
+  .zone-item .name { font-size: 14px; font-weight: 650; }
+  .zone-item .meta { font-size: 12px; color: var(--text-dim); }
+  .result-card {
+    background: rgba(15, 17, 21, 0.75);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 14px;
+    margin-top: 10px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .result-card .title {
+    font-size: 13px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+  }
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .metric .val { font-size: 22px; font-weight: 700; color: var(--fire); }
+  .metric .val.safe { color: var(--safe); }
+  .metric .lbl { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .status-line {
+    font-size: 13px;
+    padding: 9px 10px;
+    border-radius: 6px;
+    margin-top: 10px;
+  }
+  .status-line.ok { background: rgba(74,222,128,0.1); color: var(--safe); }
+  .status-line.error { background: rgba(244,63,94,0.1); color: var(--danger); }
+  .status-line.warn { background: rgba(251,191,36,0.1); color: var(--warn); }
+  .recommendation-badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: rgba(255,107,53,0.15);
+    color: var(--fire);
+    border: 1px solid rgba(255,107,53,0.3);
+    margin-bottom: 8px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  header {
+    background: linear-gradient(90deg, rgba(26, 17, 8, 0.9), rgba(23, 26, 33, 0.9)) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .corridor-list { font-size: 13px; line-height: 1.7; }
+  .corridor-list .safe-c { color: var(--safe); }
+  .corridor-list .avoid-c { color: var(--danger); }
+  .leaflet-popup-content-wrapper { background: var(--panel); color: var(--text); }
+  .leaflet-popup-tip { background: var(--panel); }
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 4px; }
+
+  :root {
+    --font-ui: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  body { font-family: var(--font-ui); }
+  input, select, button { min-height: 42px; }
+
+  .custom-select-wrap {
+    position: relative;
+    width: 100%;
+    margin: 0 0 12px;
+  }
+  .custom-select-wrap > select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
+  }
+  .custom-select-trigger {
+    position: relative;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 48px 10px 14px;
+    margin: 0;
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    background: #0f1115;
+    color: var(--text);
+    font: 500 14px/1.25 var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .custom-select-trigger::after {
+    content: "";
+    position: absolute;
+    right: 17px;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    border-right: 3px solid #e7e9ed;
+    border-bottom: 3px solid #e7e9ed;
+    transform: translateY(-65%) rotate(45deg);
+    transition: transform .15s ease;
+  }
+  .custom-select-wrap.is-open .custom-select-trigger::after {
+    transform: translateY(-25%) rotate(225deg);
+  }
+  .custom-select-menu {
+    position: absolute;
+    z-index: 3000;
+    left: 0;
+    right: 0;
+    top: calc(100% + 5px);
+    display: none;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--panel-border);
+    border-radius: 7px;
+    background: #11141a;
+    box-shadow: 0 14px 32px rgba(0,0,0,.55);
+  }
+  .custom-select-wrap.is-open .custom-select-menu {
+    display: block;
+  }
+  .custom-select-option {
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    font: 500 14px/1.25 var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .custom-select-option:hover,
+  .custom-select-option[aria-selected="true"] {
+    background: rgba(255,107,53,.14);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1><span class="flame">🔥</span> Wildfire Observer</h1>
+    <div class="subtitle">Panel de Orientación y Alerta Ciudadana — Apoyo Humanitario</div>
+  </div>
+  <div id="api-status" class="badge">Conectando…</div>
+</header>
+
+<div class="layout">
+  <aside>
+
+    <section class="block">
+      <h2>Seguridad Operativa</h2>
+      <div class="status-line ok" id="auth-status">Protegido y sincronizado con el servidor</div>
+      <div style="font-size: 12px; color: var(--text-dim); margin-top: 9px; line-height: 1.55;">
+        Sistema de control operativo y monitoreo preventivo para comunidades en zonas de riesgo.
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Zona de Interés</h2>
+      
+      <label>Seleccionar Región Preconfigurada</label>
+      <div class="custom-select-wrap" data-select-id="preset-select"><select id="preset-select" onchange="applyPreset(this.value)">
+        <option value="">-- Personalizado / Introducir coordenadas --</option>
+        <option value="sierra_bermeja">Sierra Bermeja (Estepona)</option>
+        <option value="donana">Parque Nacional de Doñana</option>
+        <option value="cazorla">Sierra de Cazorla (Jaén)</option>
+        <option value="sierras_subbeticas">Sierras Subbéticas (Córdoba)</option>
+      </select><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false"></button><div class="custom-select-menu" role="listbox"></div></div>
+
+      <label>Identificador de la Zona</label>
+      <input id="zone-id" placeholder="sierra_bermeja" />
+      <div class="row2">
+        <div>
+          <label>Latitud</label>
+          <input id="zone-lat" type="number" step="0.0001" placeholder="36.55" />
+        </div>
+        <div>
+          <label>Longitud</label>
+          <input id="zone-lon" type="number" step="0.0001" placeholder="-5.15" />
+        </div>
+      </div>
+      <label>Tipo de Vegetación (Combustible)</label>
+      <div class="custom-select-wrap" data-select-id="zone-fuel"><select id="zone-fuel">
+        <option value="grass_dry">Pasto seco (FM1)</option>
+        <option value="shrub_mediterranean" selected>Chaparral mediterráneo (FM4)</option>
+        <option value="shrub_dense">Matorral denso (FM6)</option>
+        <option value="timber_litter">Hojarasca forestal (FM10)</option>
+      </select><button type="button" class="custom-select-trigger" aria-haspopup="listbox" aria-expanded="false"></button><div class="custom-select-menu" role="listbox"></div></div>
+      <div class="row2">
+        <div>
+          <label>Elevación (m)</label>
+          <input id="zone-elev" type="number" value="500" />
+        </div>
+        <div>
+          <label>Pendiente (°)</label>
+          <input id="zone-slope" type="number" value="15" />
+        </div>
+      </div>
+      <button onclick="createZone()">+ Registrar Zona</button>
+      <div id="create-status"></div>
+    </section>
+
+    <section class="block">
+      <h2>Zonas Registradas</h2>
+      <div id="zone-list">
+        <div class="status-line warn">No hay zonas cargadas. Agregue una arriba.</div>
+      </div>
+      <button class="secondary" onclick="loadZones()">↻ Actualizar Lista</button>
+    </section>
+
+    <section class="block" id="result-section" style="display:none;">
+      <h2>Análisis de Comportamiento y Evacuación</h2>
+      <div id="result-container"></div>
+    </section>
+
+  </aside>
+
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API = window.location.origin;
+const SERVER_API_KEY = {{ api_key_json | safe }};
+let map, markers = {};
+
+const REGION_PRESETS = {
+  "sierra_bermeja": { id: "sierra_bermeja", lat: 36.5500, lon: -5.1500, fuel: "shrub_mediterranean", elev: 500, slope: 15 },
+  "donana": { id: "donana_sur", lat: 36.9500, lon: -6.3200, fuel: "grass_dry", elev: 20, slope: 2 },
+  "cazorla": { id: "sierra_cazorla", lat: 37.9150, lon: -2.9720, fuel: "timber_litter", elev: 1100, slope: 22 },
+  "sierras_subbeticas": { id: "subbeticas_cordoba", lat: 37.4830, lon: -4.3500, fuel: "shrub_dense", elev: 750, slope: 12 }
+};
+
+function initCustomSelects() {
+  document.querySelectorAll('.custom-select-wrap').forEach((wrap) => {
+    const select = wrap.querySelector('select');
+    const trigger = wrap.querySelector('.custom-select-trigger');
+    const menu = wrap.querySelector('.custom-select-menu');
+    if (!select || !trigger || !menu) return;
+
+    function render() {
+      menu.innerHTML = '';
+      [...select.options].forEach((option, index) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'custom-select-option';
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', index === select.selectedIndex ? 'true' : 'false');
+        item.textContent = option.textContent;
+        item.addEventListener('click', () => {
+          select.selectedIndex = index;
+          trigger.textContent = option.textContent;
+          menu.querySelectorAll('.custom-select-option').forEach((el) => el.setAttribute('aria-selected', 'false'));
+          item.setAttribute('aria-selected', 'true');
+          wrap.classList.remove('is-open');
+          trigger.setAttribute('aria-expanded', 'false');
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        menu.appendChild(item);
+      });
+      if (select.selectedIndex >= 0) {
+        trigger.textContent = select.options[select.selectedIndex].textContent;
+      }
+    }
+
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      document.querySelectorAll('.custom-select-wrap.is-open').forEach((other) => {
+        if (other !== wrap) {
+          other.classList.remove('is-open');
+          other.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+        }
+      });
+      const open = wrap.classList.toggle('is-open');
+      trigger.setAttribute('aria-expanded', String(open));
+    });
+    select.addEventListener('change', render);
+    render();
+  });
+
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.custom-select-wrap.is-open').forEach((wrap) => {
+      wrap.classList.remove('is-open');
+      wrap.querySelector('.custom-select-trigger')?.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
+function applyPreset(key) {
+  if (!key || !REGION_PRESETS[key]) return;
+  const p = REGION_PRESETS[key];
+  document.getElementById('zone-id').value = p.id;
+  document.getElementById('zone-lat').value = p.lat;
+  document.getElementById('zone-lon').value = p.lon;
+  document.getElementById('zone-fuel').value = p.fuel;
+  document.getElementById('zone-elev').value = p.elev;
+  document.getElementById('zone-slope').value = p.slope;
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([36.9, -5.2], 8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map);
+}
+
+function checkAuthConfigured() {
+  const badge = document.getElementById('auth-status');
+  if (!SERVER_API_KEY) {
+    badge.textContent = 'Falta configuración en el servidor';
+    badge.className = 'status-line error';
+  }
+}
+
+async function checkHealth() {
+  const badge = document.getElementById('api-status');
+  try {
+    const r = await fetch(`${API}/health`);
+    if (r.ok) {
+      badge.textContent = 'Sistema Activo';
+      badge.classList.remove('off');
+    } else throw new Error();
+  } catch {
+    badge.textContent = 'Sin Conexión';
+    badge.classList.add('off');
+  }
+}
+
+function getApiKey() {
+  return SERVER_API_KEY;
+}
+
+async function createZone() {
+  const zone_id = document.getElementById('zone-id').value.trim();
+  const lat = parseFloat(document.getElementById('zone-lat').value);
+  const lon = parseFloat(document.getElementById('zone-lon').value);
+  const fuel_model = document.getElementById('zone-fuel').value;
+  const elevation_m = parseFloat(document.getElementById('zone-elev').value) || 0;
+  const slope_deg = parseFloat(document.getElementById('zone-slope').value) || 0;
+  const statusEl = document.getElementById('create-status');
+
+  if (!zone_id || isNaN(lat) || isNaN(lon)) {
+    statusEl.innerHTML = `<div class="status-line error">Complete ID, latitud y longitud.</div>`;
+    return;
+  }
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    statusEl.innerHTML = `<div class="status-line error">Falta clave de acceso en el servidor.</div>`;
+    return;
+  }
+
+  try {
+    const r = await fetch(`${API}/zones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': apiKey },
+      body: JSON.stringify({ zone_id, lat, lon, fuel_model, elevation_m, slope_deg })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || 'Error desconocido');
+    statusEl.innerHTML = `<div class="status-line ok">Zona "${zone_id}" registrada con éxito.</div>`;
+    loadZones();
+  } catch (e) {
+    statusEl.innerHTML = `<div class="status-line error">${e.message}</div>`;
+  }
+}
+
+async function loadZones() {
+  const listEl = document.getElementById('zone-list');
+  try {
+    const r = await fetch(`${API}/zones`);
+    const data = await r.json();
+    const zones = data.zones || [];
+
+    Object.values(markers).forEach(m => map.removeLayer(m));
+    markers = {};
+
+    if (zones.length === 0) {
+      listEl.innerHTML = `<div class="status-line warn">No hay zonas registradas.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    zones.forEach(z => {
+      const item = document.createElement('div');
+      item.className = 'zone-item';
+      item.innerHTML = `
+        <div>
+          <div class="name">${z.zone_id}</div>
+          <div class="meta">Elevación: ${z.elevation_m}m</div>
+        </div>
+        <div class="meta">▶ consultar alerta</div>`;
+      item.onclick = () => assessZone(z.zone_id);
+      listEl.appendChild(item);
+
+      const marker = L.circleMarker([z.lat, z.lon], {
+        radius: 9, color: '#ff6b35', fillColor: '#ff6b35', fillOpacity: 0.6, weight: 2
+      }).addTo(map);
+      marker.bindPopup(`<b>${z.zone_id}</b><br>Elevación: ${z.elevation_m}m<br>Lat/Lon: ${z.lat.toFixed(3)}, ${z.lon.toFixed(3)}`);
+      marker.on('click', () => assessZone(z.zone_id));
+      markers[z.zone_id] = marker;
+    });
+
+    if (zones.length > 0) {
+      const bounds = zones.map(z => [z.lat, z.lon]);
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 11 });
+    }
+  } catch (e) {
+    listEl.innerHTML = `<div class="status-line error">No se pudo cargar la lista de zonas.</div>`;
+  }
+}
+
+async function assessZone(zoneId) {
+  const section = document.getElementById('result-section');
+  const container = document.getElementById('result-container');
+  section.style.display = 'block';
+  container.innerHTML = `<div class="status-line warn">Consultando clima real y calculando propagación…</div>`;
+
+  try {
+    const r = await fetch(`${API}/zones/${zoneId}/full-assessment`);
+    const data = await r.json();
+
+    if (!r.ok) {
+      container.innerHTML = `<div class="status-line error">${data.detail || 'Error al evaluar la zona.'}</div>`;
+      return;
+    }
+
+    const active = data.zone_assessments.find(a => a.zone === zoneId);
+    if (!active) {
+      container.innerHTML = `<div class="status-line error">Sin datos meteorológicos disponibles para esta zona.</div>`;
+      return;
+    }
+
+    const p = active.propagation;
+    const evac = data.evacuation_recommendation;
+
+    container.innerHTML = `
+      <div class="result-card">
+        <div class="title">Evaluación para: ${zoneId}</div>
+        <div class="metric-grid">
+          <div class="metric">
+            <div class="val">${p.ros_km_h ?? '—'}</div>
+            <div class="lbl">Velocidad de avance (km/h)</div>
+          </div>
+          <div class="metric">
+            <div class="val">${p.flame_length_m ?? '—'}</div>
+            <div class="lbl">Altura estimada de llama (m)</div>
+          </div>
+          <div class="metric">
+            <div class="val">${active.weather.wind_speed_ms?.toFixed(1) ?? '—'}</div>
+            <div class="lbl">Viento actual (m/s)</div>
+          </div>
+          <div class="metric">
+            <div class="val">${active.weather.relative_humidity_pct?.toFixed(0) ?? '—'}%</div>
+            <div class="lbl">Humedad ambiental</div>
+          </div>
+        </div>
+      </div>
+      <div class="result-card">
+        <div class="recommendation-badge">RECOMENDACIÓN TÁCTICA · Supervisión humana requerida</div>
+        <div class="corridor-list">
+          <b>Corredores seguros sugeridos:</b><br>
+          ${evac.recommended_safe_corridors.length
+            ? evac.recommended_safe_corridors.map(c => `<span class="safe-c">✓ ${c}</span>`).join('<br>')
+            : '<span style="color:#8b909c">Sin zonas vecinas registradas en la ruta</span>'}
+          ${evac.avoid_corridors.length ? `<br><br><b>Sectores a evitar:</b><br>` + evac.avoid_corridors.map(c => `<span class="avoid-c">✗ ${c}</span>`).join('<br>') : ''}
+        </div>
+      </div>
+    `;
+  } catch (e) {
+    container.innerHTML = `<div class="status-line error">Error de conexión con el servidor.</div>`;
+  }
+}
+
+initMap();
+checkAuthConfigured();
+checkHealth();
+loadZones();
+setInterval(checkHealth, 15000);
+document.addEventListener('DOMContentLoaded', initCustomSelects);
+</script>
+
+</body>
+</html>
